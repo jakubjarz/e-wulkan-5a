@@ -109,17 +109,28 @@ export class GameDirector {
 
   private async mountAct3(snapshot: Act2TransitionSnapshot | null): Promise<void> {
     this.clearCurrentAct();
-    // Leniwe ładowanie paczki Three.js r187 (Rolldown wydziela three-engine do osobnego chunku)
-    const { Act3Cube } = await import('@/acts/act3/Act3Cube');
-    this.currentAct = new Act3Cube(
-      this.container,
-      this.audio,
-      this.telemetry,
-      snapshot,
-      {
-        onEnterCore: () => this.mountAct4(),
+    try {
+      // Leniwe ładowanie paczki Three.js r187 (z jednokrotnym ponowieniem przy chwilowym zakłóceniu sieci)
+      let mod: typeof import('@/acts/act3/Act3Cube');
+      try {
+        mod = await import('@/acts/act3/Act3Cube');
+      } catch {
+        await new Promise((r) => window.setTimeout(r, 300));
+        mod = await import('@/acts/act3/Act3Cube');
       }
-    );
+      this.currentAct = new mod.Act3Cube(
+        this.container,
+        this.audio,
+        this.telemetry,
+        snapshot,
+        {
+          onEnterCore: () => this.mountAct4(),
+        }
+      );
+    } catch (err) {
+      console.warn('Fallback przejścia do Aktu 4 po braku WebGL:', err);
+      this.mountAct4();
+    }
   }
 
   private mountAct4(): void {

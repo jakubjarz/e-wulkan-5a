@@ -34,12 +34,16 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 html,
 body {
   margin: 0;
   padding: 0;
   width: 100%;
-  height: 100vh;
+  height: var(--app-height, 100dvh);
   overflow: hidden;
   touch-action: none;
   overscroll-behavior: none;
@@ -54,7 +58,7 @@ body {
 #app {
   position: relative;
   width: 100%;
-  height: 100vh;
+  height: var(--app-height, 100dvh);
   overflow: hidden;
 }
 
@@ -68,7 +72,7 @@ button {
 .act-screen {
   position: relative;
   width: 100%;
-  height: 100vh;
+  height: var(--app-height, 100dvh);
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -217,8 +221,35 @@ button {
   animation: jitterBar 0.22s infinite;
 }
 
+.boot-track.is-recoiling {
+  border-color: var(--red-alert);
+  box-shadow: 0 0 18px rgba(217, 48, 37, 0.55);
+}
+
 .boot-track.is-unlocked {
   border-color: var(--mint-active);
+}
+
+.boot-push-dots {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.boot-push-dot {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: rgba(154, 165, 184, 0.22);
+  border: 2px solid var(--border-steel);
+  transition: transform 0.18s ease, background 0.18s ease, border-color 0.18s ease;
+}
+
+.boot-push-dot.is-filled {
+  background: var(--mint-active);
+  border-color: #ffffff;
+  transform: scale(1.18);
 }
 
 .boot-fill {
@@ -586,10 +617,12 @@ button {
 }
 
 .act2-cta-dock {
-  position: relative;
-  z-index: 12;
-  margin-top: auto;
-  padding: 0 var(--safe-right) var(--safe-bottom) var(--safe-left);
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--safe-bottom) + 28px);
+  z-index: 35;
+  padding: 0 var(--safe-right) 0 var(--safe-left);
   display: flex;
   justify-content: center;
   pointer-events: none;
@@ -598,15 +631,16 @@ button {
 .open-cube-btn {
   pointer-events: auto;
   width: 100%;
-  max-width: 340px;
-  padding: 15px 20px;
+  max-width: 332px;
+  padding: 16px 22px;
   border-radius: 999px;
   background: linear-gradient(135deg, #fcc934 0%, #f538a0 100%);
   color: #141926;
-  font-size: 1rem;
+  border: 3px solid #ffffff;
+  font-size: 1.02rem;
   font-weight: 800;
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
-  animation: popIn 0.25s ease-out;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.65), 0 0 24px rgba(245, 56, 160, 0.55);
+  animation: pulseTemptation 0.65s infinite alternate;
 }
 
 /* ==================== AKT 3: KOSTKA 3D (THREE.JS r187) ==================== */

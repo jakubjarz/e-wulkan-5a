@@ -30,14 +30,17 @@ export class Act2GlitterScratch {
 
   private destroyed = false;
   private unlockReady = false;
+  private isOpeningCube = false;
+  private autoOpenTimer = 0;
   private youngPlayerFallbackUnlocked = false;
   private fallbackTimer = 0;
   private viewW = 390;
   private viewH = 844;
   private dpr = 1;
 
-  private readonly mainRadiusCss = 40;
-  private readonly staffRadiusCss = 40 * 0.68; // 0.68x promienia głównego zgodnie z Master Blueprint
+  // Zmniejszony, realistyczny rozmiar opuszka palca (~5.5x mniejsza powierzchnia stempla niż wcześniej!)
+  private readonly mainRadiusCss = 17;
+  private readonly staffRadiusCss = 17 * 0.68; // 0.68x promienia głównego zgodnie z Master Blueprint
 
   constructor(
     container: HTMLElement,
@@ -53,7 +56,7 @@ export class Act2GlitterScratch {
     this.callbacks = callbacks;
     container.appendChild(this.root);
 
-    // Progresywny preload zasobów Aktu 3 w tle (Podczas zdrapywania w Akcie 2)
+    // Progresywny, kolejkowany preload zasobów Aktu 3 w tle podczas zdrapywania
     preloadImages(ACT_IMAGE_BUNDLES.act3);
     void this.audio.preloadKeys([
       'loop_a',
@@ -78,7 +81,7 @@ export class Act2GlitterScratch {
 
       <header class="act2-hud-top">
         <div class="act2-banner-pill">
-          <span class="act2-banner-title">ZDRAP BROKAT PALCEM, ŻEBY UWOLNIĆ MUZYKĘ 5A!</span>
+          <span class="act2-banner-title" id="act2-banner-title">ZDRAP BROKAT W ŚRODKU EKRANU, ŻEBY ODSŁONIĆ KOSTKĘ 5A!</span>
         </div>
         <div class="act2-progress-row">
           <span class="act2-micro-tag">MODUŁ 1846–1916 • PROTOKÓŁ 1998</span>
@@ -86,20 +89,26 @@ export class Act2GlitterScratch {
         </div>
       </header>
 
-      <div class="act2-cta-dock">
+      <div class="act2-cta-dock" id="act2-cta-dock">
         <button
           type="button"
           class="open-cube-btn"
           id="act2-open-cube-btn"
           hidden
         >
-          ✨ OTWÓRZ KOSTKĘ 5A
+          ✨ OTWÓRZ KOSTKĘ 5A →
         </button>
       </div>
     `;
 
     const openBtn = this.root.querySelector<HTMLButtonElement>('#act2-open-cube-btn');
-    openBtn?.addEventListener('click', () => this.handleOpenCube());
+    const onTriggerOpen = (ev: Event) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      this.handleOpenCube();
+    };
+    openBtn?.addEventListener('click', onTriggerOpen);
+    openBtn?.addEventListener('pointerup', onTriggerOpen);
   }
 
   private async initializeLayers(): Promise<void> {
@@ -107,7 +116,7 @@ export class Act2GlitterScratch {
     if (!stack || this.destroyed) return;
 
     this.viewW = Math.max(320, window.innerWidth || 390);
-    this.viewH = Math.max(520, window.innerHeight || 844);
+    this.viewH = Math.max(480, Math.round(window.visualViewport?.height || window.innerHeight || 844));
     this.dpr = getCappedDpr();
     this.grid.configureZone(this.viewW, this.viewH);
 
@@ -128,7 +137,6 @@ export class Act2GlitterScratch {
     this.staffCanvas = createFullCanvas('act2-layer-staff', 2);
     this.glitterCanvas = createFullCanvas('act2-layer-glitter', 3);
 
-    // Natychmiastowe wypełnienie zastępcze przed dekodowaniem PNG (zero białego błysku)
     this.paintFallbackLayers();
 
     // Start zsynchronizowanej pary pętli Loop A (pozytywka) + Loop B (dance/rock 5A) w tej samej próbce t0!
@@ -153,7 +161,7 @@ export class Act2GlitterScratch {
     this.fallbackTimer = window.setTimeout(() => {
       if (this.destroyed) return;
       this.youngPlayerFallbackUnlocked = true;
-      this.evaluateUnlockThreshold();
+      this.evaluateUnlockThreshold(false);
     }, 18_000);
   }
 
@@ -209,7 +217,6 @@ export class Act2GlitterScratch {
       bCtx.fillStyle = bezelGrad;
       bCtx.fillRect(0, 0, w, h);
 
-      // Pasy klapek góra/dół ze szczotkowanymi szwami technicznymi
       if (sqY > 2) {
         bCtx.drawImage(metalImg, 0, 0, 1024, 220, sqX, 0, sqSize, sqY);
         bCtx.drawImage(metalImg, 0, 804, 1024, 220, sqX, sqY + sqSize, sqSize, h - (sqY + sqSize));
@@ -241,7 +248,7 @@ export class Act2GlitterScratch {
       sCtx.restore();
     }
 
-    // 3. Wierzchnia warstwa różowego brokatu (tileable 1024x1024)
+    // 3. Wierzchnia warstwa różowego brokatu + delikatna ramka wskazująca centralny kwadrat Kostki
     const gCtx = this.glitterCanvas.getContext('2d');
     if (gCtx) {
       gCtx.save();
@@ -253,16 +260,26 @@ export class Act2GlitterScratch {
           gCtx.drawImage(glitterImg, x, y, tile, tile);
         }
       }
-      // Subtelny napis zachęcający wtopiony w folię brokatową (ściera się razem z brokatem!)
-      gCtx.fillStyle = 'rgba(20, 25, 38, 0.34)';
+
+      // Subtelny obrys strefy Kostki pod brokatem, żeby gracz widział gdzie zdrapywać
+      const guidePad = sqSize * 0.06;
+      gCtx.strokeStyle = 'rgba(255, 244, 250, 0.45)';
+      gCtx.lineWidth = 2;
+      gCtx.setLineDash([10, 8]);
       gCtx.beginPath();
-      gCtx.roundRect(w * 0.5 - 134, h * 0.5 - 32, 268, 64, 18);
+      gCtx.roundRect(sqX + guidePad, sqY + guidePad, sqSize - guidePad * 2, sqSize - guidePad * 2, 22);
+      gCtx.stroke();
+      gCtx.setLineDash([]);
+
+      gCtx.fillStyle = 'rgba(20, 25, 38, 0.42)';
+      gCtx.beginPath();
+      gCtx.roundRect(w * 0.5 - 138, h * 0.5 - 30, 276, 60, 18);
       gCtx.fill();
-      gCtx.font = '800 16px "Plus Jakarta Sans", sans-serif';
+      gCtx.font = '800 15px "Plus Jakarta Sans", sans-serif';
       gCtx.fillStyle = '#FFF4FA';
       gCtx.textAlign = 'center';
       gCtx.textBaseline = 'middle';
-      gCtx.fillText('✨ PRZECIĄGNIJ PALCEM ✨', w * 0.5, h * 0.5);
+      gCtx.fillText('✨ ZDRAPUJ PALCEM TUTAJ ✨', w * 0.5, h * 0.5);
       gCtx.restore();
     }
   }
@@ -282,7 +299,6 @@ export class Act2GlitterScratch {
     ctx.lineJoin = 'round';
     ctx.lineWidth = radiusCss * 2;
 
-    // Miękki brzeg stempla + pełne wymazywanie środka odcinka
     ctx.strokeStyle = 'rgba(0, 0, 0, 0.96)';
     ctx.beginPath();
     ctx.moveTo(x0, y0);
@@ -291,7 +307,7 @@ export class Act2GlitterScratch {
 
     ctx.fillStyle = 'rgba(0, 0, 0, 1)';
     ctx.beginPath();
-    ctx.arc(x1, y1, radiusCss * 0.92, 0, Math.PI * 2);
+    ctx.arc(x1, y1, radiusCss * 0.9, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
@@ -313,6 +329,7 @@ export class Act2GlitterScratch {
     };
 
     const applyScratch = (x0: number, y0: number, x1: number, y1: number) => {
+      if (this.isOpeningCube) return;
       const gCtx = this.glitterCanvas?.getContext('2d');
       const sCtx = this.staffCanvas?.getContext('2d');
       if (gCtx) {
@@ -325,8 +342,8 @@ export class Act2GlitterScratch {
       const progress01 = this.grid.stampSegment(x0, y0, x1, y1, this.mainRadiusCss);
       const pct = Math.min(100, Math.round(progress01 * 100));
 
-      // Mapowanie 0%..75% zdrapania na pełny zakres 0.0..1.0 equal-power crossfade
-      const mix01 = Math.min(1, progress01 / 0.75);
+      // Mapowanie 0%..78% zdrapania na pełny zakres 0.0..1.0 equal-power crossfade
+      const mix01 = Math.min(1, progress01 / 0.78);
       this.audio.setEqualPowerMix('loop_a', 'loop_b', mix01);
       this.audio.playThrottledScratch();
 
@@ -334,11 +351,12 @@ export class Act2GlitterScratch {
       if (badge) {
         badge.textContent = `Zdrapano: ${pct}%`;
       }
-      this.evaluateUnlockThreshold();
+      this.evaluateUnlockThreshold(false);
     };
 
     surface.addEventListener('pointerdown', (ev: PointerEvent) => {
       this.audio.unlockFromUserGesture();
+      if (this.isOpeningCube) return;
       isDown = true;
       const pos = getLocalPos(ev);
       prevX = pos.x;
@@ -352,7 +370,7 @@ export class Act2GlitterScratch {
     });
 
     surface.addEventListener('pointermove', (ev: PointerEvent) => {
-      if (!isDown) return;
+      if (!isDown || this.isOpeningCube) return;
       const pos = getLocalPos(ev);
       applyScratch(prevX, prevY, pos.x, pos.y);
       prevX = pos.x;
@@ -360,23 +378,43 @@ export class Act2GlitterScratch {
     });
 
     const endStroke = () => {
+      if (!isDown) return;
       isDown = false;
+      this.evaluateUnlockThreshold(true);
     };
 
     surface.addEventListener('pointerup', endStroke);
     surface.addEventListener('pointercancel', endStroke);
   }
 
-  private evaluateUnlockThreshold(): void {
-    if (this.unlockReady) return;
+  private evaluateUnlockThreshold(fingerReleased: boolean): void {
+    if (this.isOpeningCube || this.destroyed) return;
     const pct = this.grid.getPercentage();
     const threshold = this.youngPlayerFallbackUnlocked ? 45 : 65;
-    if (pct >= threshold) {
+
+    if (!this.unlockReady && pct >= threshold) {
       this.unlockReady = true;
       const openBtn = this.root.querySelector<HTMLButtonElement>('#act2-open-cube-btn');
+      const bannerTitle = this.root.querySelector<HTMLElement>('#act2-banner-title');
       if (openBtn) {
         openBtn.hidden = false;
         openBtn.classList.add('is-ready');
+      }
+      if (bannerTitle) {
+        bannerTitle.textContent = 'KOSTKA ODSŁONIĘTA! KLIKNIJ PRZYCISK LUB ZDRAP DO KOŃCA!';
+      }
+    }
+
+    // Automatyczne przejście do Aktu 3 po zdrapaniu brokatu (>= 78% po puszczeniu palca lub >= 85% w trakcie zdrapywania)
+    if ((fingerReleased && pct >= 78) || pct >= 85) {
+      if (this.autoOpenTimer === 0) {
+        const bannerTitle = this.root.querySelector<HTMLElement>('#act2-banner-title');
+        if (bannerTitle) {
+          bannerTitle.textContent = '✨ BROKAT ZDRAPANY! OTWIERAM KOSTKĘ 3D...';
+        }
+        this.autoOpenTimer = window.setTimeout(() => {
+          this.handleOpenCube();
+        }, 320);
       }
     }
   }
@@ -409,8 +447,10 @@ export class Act2GlitterScratch {
   }
 
   private handleOpenCube(): void {
-    if (this.destroyed) return;
+    if (this.destroyed || this.isOpeningCube) return;
+    this.isOpeningCube = true;
     window.clearTimeout(this.fallbackTimer);
+    window.clearTimeout(this.autoOpenTimer);
     this.telemetry.scratchPct = Math.round(this.grid.getPercentage());
     this.audio.playSfx('sfx_cube_whoosh', 0.9);
 
@@ -462,6 +502,7 @@ export class Act2GlitterScratch {
   public destroy(): void {
     this.destroyed = true;
     window.clearTimeout(this.fallbackTimer);
+    window.clearTimeout(this.autoOpenTimer);
     this.releaseScreenCanvases();
     this.root.remove();
   }

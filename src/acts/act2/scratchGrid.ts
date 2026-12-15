@@ -7,19 +7,18 @@ export const GRID_TOTAL_CELLS = GRID_SIDE * GRID_SIDE; // 1024 komórki
 export class ScratchCoverageGrid {
   private readonly cells = new Uint8Array(GRID_TOTAL_CELLS);
   private clearedCount = 0;
-  private zoneLeft = 0;
-  private zoneTop = 0;
-  private zoneWidth = 390;
-  private zoneHeight = 600;
+  private zoneLeft = 24;
+  private zoneTop = 200;
+  private zoneWidth = 342;
+  private zoneHeight = 342;
 
   public configureZone(viewportW: number, viewportH: number): void {
-    // Centralna strefa aktywna (obejmuje centralny kwadrat Kostki + margines roboczy)
-    const padX = viewportW * 0.08;
-    const padY = viewportH * 0.14;
-    this.zoneLeft = padX;
-    this.zoneTop = padY;
-    this.zoneWidth = Math.max(120, viewportW - 2 * padX);
-    this.zoneHeight = Math.max(160, viewportH - 2 * padY);
+    // Strefa zliczania pokrywa dokładnie centralny kwadrat matrycy Kostki (tam gdzie gracz zdrapuje brokat!)
+    const sqSize = Math.min(viewportW, viewportH) * 0.88;
+    this.zoneWidth = Math.max(160, sqSize);
+    this.zoneHeight = Math.max(160, sqSize);
+    this.zoneLeft = (viewportW - this.zoneWidth) * 0.5;
+    this.zoneTop = (viewportH - this.zoneHeight) * 0.5;
   }
 
   public stampSegment(
@@ -32,7 +31,7 @@ export class ScratchCoverageGrid {
     const dx = x1 - x0;
     const dy = y1 - y0;
     const dist = Math.hypot(dx, dy);
-    const step = Math.max(6, radiusCssPx * 0.45);
+    const step = Math.max(4, radiusCssPx * 0.42);
     const steps = Math.max(1, Math.ceil(dist / step));
 
     for (let s = 0; s <= steps; s += 1) {
@@ -45,7 +44,7 @@ export class ScratchCoverageGrid {
   public stampCircle(cx: number, cy: number, radiusCssPx: number): void {
     const cellW = this.zoneWidth / GRID_SIDE;
     const cellH = this.zoneHeight / GRID_SIDE;
-    const rEff = radiusCssPx * 0.92;
+    const rEff = radiusCssPx * 0.78;
 
     const minCol = Math.max(0, Math.floor((cx - rEff - this.zoneLeft) / cellW));
     const maxCol = Math.min(GRID_SIDE - 1, Math.floor((cx + rEff - this.zoneLeft) / cellW));

@@ -121,11 +121,18 @@ export class AudioEngine {
     }
   }
 
-  public preloadKeys(keys: readonly AudioKey[]): Promise<void> {
-    if (!this.ctx) return Promise.resolve();
-    return Promise.all(
-      keys.map((k) => this.loadBuffer(k, AUDIO_FILES[k]).catch(() => undefined))
-    ).then(() => undefined);
+  public async preloadKeys(keys: readonly AudioKey[]): Promise<void> {
+    if (!this.ctx) return;
+    const pending = keys.filter((k) => !this.buffers.has(k));
+    let cursor = 0;
+    const worker = async (): Promise<void> => {
+      while (cursor < pending.length) {
+        const key = pending[cursor]!;
+        cursor += 1;
+        await this.loadBuffer(key, AUDIO_FILES[key]).catch(() => undefined);
+      }
+    };
+    await Promise.all([worker(), worker()]);
   }
 
   /** Obsługa zarówno Promise, jak i starszej formy callbackowej decodeAudioData w Safari */

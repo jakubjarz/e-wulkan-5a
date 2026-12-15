@@ -188,11 +188,18 @@ export class Act3Cube {
     this.zStart = rig.zStart;
     this.zOrbit = rig.zOrbit;
 
-    this.renderer = new THREE.WebGLRenderer({
-      antialias: true,
-      alpha: false,
-      powerPreference: 'high-performance',
-    });
+    try {
+      this.renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        alpha: false,
+        powerPreference: 'high-performance',
+      });
+    } catch {
+      this.renderer = new THREE.WebGLRenderer({
+        antialias: false,
+        alpha: false,
+      });
+    }
     this.renderer.setPixelRatio(getCappedDpr());
     this.renderer.setSize(w, h);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;

@@ -19,6 +19,17 @@ import '@fontsource/space-mono/latin-ext-700.css';
 import './styles/main.css';
 import { GameDirector } from '@/core/GameDirector';
 
+// Synchronizacja rzeczywistej wysokości widocznego okna na iOS Safari / Android Chrome / WebView
+function syncVisibleViewportHeight(): void {
+  const vh = Math.round(window.visualViewport?.height || window.innerHeight || 844);
+  document.documentElement.style.setProperty('--app-height', `${vh}px`);
+}
+
+syncVisibleViewportHeight();
+window.addEventListener('resize', syncVisibleViewportHeight);
+window.addEventListener('orientationchange', syncVisibleViewportHeight);
+window.visualViewport?.addEventListener('resize', syncVisibleViewportHeight);
+
 const appRoot = document.querySelector<HTMLElement>('#app');
 if (!appRoot) {
   throw new Error('Brak kontenera #app w index.html');

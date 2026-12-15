@@ -11,29 +11,72 @@ export function assetUrl(relativePath: string): string {
   return `${NORMALIZED_BASE}${clean}`;
 }
 
+function isCrossOriginUrl(resolvedUrl: string): boolean {
+  if (!/^https?:\/\//i.test(resolvedUrl)) return false;
+  if (typeof window === 'undefined') return false;
+  try {
+    return new URL(resolvedUrl, window.location.href).origin !== window.location.origin;
+  } catch {
+    return false;
+  }
+}
+
 const imageCache = new Map<string, Promise<HTMLImageElement>>();
 
 export function loadImage(relativePath: string): Promise<HTMLImageElement> {
   const cached = imageCache.get(relativePath);
   if (cached) return cached;
 
+  const url = assetUrl(relativePath);
   const promise = new Promise<HTMLImageElement>((resolve, reject) => {
     const img = new Image();
     img.decoding = 'async';
-    img.crossOrigin = 'anonymous';
+    if (isCrossOriginUrl(url)) {
+      img.crossOrigin = 'anonymous';
+    }
     img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error(`Failed to load image: ${relativePath}`));
-    img.src = assetUrl(relativePath);
+    img.onerror = () => {
+      // Nie zatruwaj cache przy przejściowym błędzie sieci — kolejne wywołanie ponowi próbę
+      imageCache.delete(relativePath);
+      reject(new Error(`Failed to load image: ${relativePath}`));
+    };
+    img.src = url;
   });
 
   imageCache.set(relativePath, promise);
   return promise;
 }
 
+// Kolejka pobierania w tle z limitem współbieżności (max 2 równoległe obrazy — zero zapychania sieci / 403 burst!)
+const preloadQueue: string[] = [];
+const queuedSet = new Set<string>();
+let activePreloads = 0;
+const MAX_CONCURRENT_IMAGE_PRELOADS = 2;
+
+function pumpPreloadQueue(): void {
+  while (activePreloads < MAX_CONCURRENT_IMAGE_PRELOADS && preloadQueue.length > 0) {
+    const next = preloadQueue.shift()!;
+    queuedSet.delete(next);
+    if (imageCache.has(next)) continue;
+
+    activePreloads += 1;
+    void loadImage(next)
+      .catch(() => undefined)
+      .finally(() => {
+        activePreloads -= 1;
+        window.setTimeout(pumpPreloadQueue, 45);
+      });
+  }
+}
+
 export function preloadImages(relativePaths: readonly string[]): void {
   for (const rel of relativePaths) {
-    void loadImage(rel).catch(() => undefined);
+    if (!imageCache.has(rel) && !queuedSet.has(rel)) {
+      queuedSet.add(rel);
+      preloadQueue.push(rel);
+    }
   }
+  pumpPreloadQueue();
 }
 
 export const ACT_IMAGE_BUNDLES = {

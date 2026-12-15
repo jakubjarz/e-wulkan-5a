@@ -1,0 +1,17 @@
+// worker/wrangler.jsonc
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ewulkan-5a-counter",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "vars": {
+    "ALLOWED_ORIGIN": "https://jakubjarz.github.io"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "ewulkan-5a-db",
+      "database_id": "UZUPELNIJ-PO-WRANGLER-D1-CREATE"
+    }
+  ]
+}
